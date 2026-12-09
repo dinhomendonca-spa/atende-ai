@@ -1,5 +1,7 @@
 # Atende AI
 
+[![CI - Atende AI](https://github.com/dinhomendonca-spa/atende-ai/actions/workflows/ci.yml/badge.svg?branch=fix%2Fatende-quality)](https://github.com/dinhomendonca-spa/atende-ai/actions/workflows/ci.yml)
+
 CRM inteligente para automacao de atendimento comercial, gerenciamento de leads e integracao com WhatsApp, utilizando inteligencia artificial executada localmente.
 
 ![Next.js](https://img.shields.io/badge/Next.js-16-black)

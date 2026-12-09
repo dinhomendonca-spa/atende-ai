@@ -1,3 +1,4 @@
+import { verificarAdministrador } from "@/lib/seguranca/admin";
 import {
   assinarMonitor,
   obterEventosMonitor,
@@ -12,6 +13,13 @@ export const dynamic =
 export async function GET(
   request: Request
 ) {
+  const acessoNegado = await verificarAdministrador();
+
+  if (acessoNegado) {
+    return acessoNegado;
+  }
+
+
   const encoder =
     new TextEncoder();
 

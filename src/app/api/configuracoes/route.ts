@@ -1,3 +1,4 @@
+import { verificarAdministrador } from "@/lib/seguranca/admin";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
@@ -33,6 +34,13 @@ function getSupabase() {
 }
 
 export async function GET() {
+  const acessoNegado = await verificarAdministrador();
+
+  if (acessoNegado) {
+    return acessoNegado;
+  }
+
+
   try {
     const supabase = getSupabase();
 
@@ -87,6 +95,13 @@ export async function GET() {
 export async function PUT(
   request: Request
 ) {
+  const acessoNegado = await verificarAdministrador();
+
+  if (acessoNegado) {
+    return acessoNegado;
+  }
+
+
   try {
     const body = await request.json();
 

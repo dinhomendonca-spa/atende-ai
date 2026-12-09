@@ -6,6 +6,21 @@ O projeto reúne um painel comercial, histórico de conversas e a assistente **L
 
 **Demonstração atual:** execução local no computador do autor.
 
+
+## Versão de desenvolvimento — evidências de qualidade
+
+> Esta `README` descreve a versão atual da branch `main`, que é anterior ao trabalho de qualidade detalhado abaixo. As evidências a seguir foram verificadas na branch [`fix/atende-quality`](https://github.com/dinhomendonca-spa/atende-ai/tree/fix/atende-quality) e **não** significam que os testes e o código dessa branch já estejam na `main`. Para ver o trabalho completo, consulte a branch [`fix/atende-quality`](https://github.com/dinhomendonca-spa/atende-ai/tree/fix/atende-quality).
+
+- 23 testes unitários Node.js aprovados e versionados;
+- 20 testes SQL aprovados;
+- 27 verificações HTTP executadas localmente (8 do webhook, 11 de autorização e 8 do build), ainda não incorporadas integralmente à suíte automatizada;
+- 70 verificações acumuladas;
+- 0 vulnerabilidades npm na última execução;
+- Workflow de integração contínua (GitHub Actions) na branch, com testes unitários, ESLint, TypeScript, build, PostgreSQL isolado, aplicação das migrations e testes de integridade SQL;
+- IA local com Ollama/Qwen 2.5 3B, transcrição de áudio com Faster Whisper e integração com WhatsApp Cloud API;
+- Migrations SQL validadas em PostgreSQL isolado.
+
+
 ## O problema
 
 Acompanhar contatos em diferentes conversas dificulta recuperar o histórico, responder a perguntas recorrentes e identificar a etapa de cada oportunidade.

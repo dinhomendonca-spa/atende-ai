@@ -1,0 +1,123 @@
+name: CI - Atende AI
+
+on:
+  push:
+    branches:
+      - main
+      - "fix/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qualidade:
+    name: Qualidade e seguranca
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:3199"
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "chave-ficticia-ci"
+      SUPABASE_SECRET_KEY: "segredo-ficticio-ci"
+      ADMIN_USER_IDS: "00000000-0000-4000-8000-000000000001"
+      INTERNAL_API_TOKEN: "token-ficticio-exclusivo-para-ci-2026"
+      WHATSAPP_APP_SECRET: "segredo-ficticio-ci"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26.13.1"
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Auditoria de seguranca
+        run: npm audit --audit-level=low
+
+      - name: ESLint
+        run: npx eslint . --max-warnings 0
+
+      - name: Gerar tipos Next.js
+        run: npx next typegen
+
+      - name: TypeScript
+        run: npx tsc --noEmit
+
+      - name: Testes unitarios
+        run: npm test
+
+      - name: Validar sintaxe Python
+        run: python3 -m py_compile transcricao_local.py
+
+      - name: Build de producao
+        run: npm run build
+
+  banco:
+    name: Integridade PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci-ficticio
+          POSTGRES_DB: atende_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d atende_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: ci-ficticio
+      PGDATABASE: atende_test
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Instalar cliente PostgreSQL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Criar papeis de teste
+        run: |
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE anon NOLOGIN;
+          CREATE ROLE authenticated NOLOGIN;
+          CREATE ROLE service_role NOLOGIN BYPASSRLS;
+          SQL
+
+      - name: Aplicar migrations
+        run: |
+          set -e
+          for arquivo in supabase/migrations/*.sql; do
+            echo "Aplicando $arquivo"
+            psql -X -v ON_ERROR_STOP=1 -f "$arquivo"
+          done
+
+      - name: Testes SQL
+        run: |
+          psql -X -v ON_ERROR_STOP=1 \
+            -f tests/sql/integridade.sql

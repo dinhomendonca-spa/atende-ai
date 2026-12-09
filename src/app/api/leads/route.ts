@@ -1,3 +1,4 @@
+import { verificarAdministrador } from "@/lib/seguranca/admin";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
@@ -29,6 +30,13 @@ Lista todos os leads
 */
 
 export async function GET() {
+  const acessoNegado = await verificarAdministrador();
+
+  if (acessoNegado) {
+    return acessoNegado;
+  }
+
+
   try {
     const supabase = getSupabase();
 
@@ -79,6 +87,13 @@ Cria um novo lead
 */
 
 export async function POST(request: Request) {
+  const acessoNegado = await verificarAdministrador();
+
+  if (acessoNegado) {
+    return acessoNegado;
+  }
+
+
   try {
     const body = await request.json();
 

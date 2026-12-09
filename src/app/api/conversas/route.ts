@@ -1,3 +1,4 @@
+import { verificarAdministrador } from "@/lib/seguranca/admin";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
@@ -659,6 +660,13 @@ GET /api/conversas?lead_id=UUID
 export async function GET(
   request: NextRequest
 ) {
+  const acessoNegado = await verificarAdministrador();
+
+  if (acessoNegado) {
+    return acessoNegado;
+  }
+
+
   try {
     const leadId =
       request.nextUrl.searchParams.get(
@@ -872,6 +880,13 @@ POST /api/conversas
 export async function POST(
   request: Request
 ) {
+  const acessoNegado = await verificarAdministrador();
+
+  if (acessoNegado) {
+    return acessoNegado;
+  }
+
+
   try {
     const body =
       await request.json();

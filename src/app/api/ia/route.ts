@@ -1,3 +1,5 @@
+import { validarTokenInterno } from "@/lib/seguranca/interno";
+import { verificarAdministrador } from "@/lib/seguranca/admin";
 import {
   NextResponse,
 } from "next/server";
@@ -121,66 +123,6 @@ function textoSeguro(
 
   return texto ||
     padrao;
-}
-
-function numeroSeguro(
-  valor:
-    | number
-    | string
-    | null
-    | undefined,
-  padrao: number
-) {
-  if (
-    typeof valor ===
-    "number"
-  ) {
-    if (
-      Number.isFinite(
-        valor
-      )
-    ) {
-      return valor;
-    }
-
-    return padrao;
-  }
-
-  if (
-    typeof valor ===
-    "string"
-  ) {
-    const normalizado =
-      valor
-        .trim()
-        .replace(
-          /\./g,
-          ""
-        )
-        .replace(
-          ",",
-          "."
-        )
-        .replace(
-          /[^0-9.-]/g,
-          ""
-        );
-
-    const numero =
-      Number(
-        normalizado
-      );
-
-    if (
-      Number.isFinite(
-        numero
-      )
-    ) {
-      return numero;
-    }
-  }
-
-  return padrao;
 }
 
 function formatarReais(
@@ -497,6 +439,24 @@ POST /api/ia
 export async function POST(
   request: Request
 ) {
+  const tokenInterno = request.headers.get(
+    "x-atende-internal-token"
+  );
+
+  const acessoInterno = validarTokenInterno(
+    tokenInterno,
+    process.env.INTERNAL_API_TOKEN
+  );
+
+  if (!acessoInterno) {
+    const acessoNegado = await verificarAdministrador();
+
+    if (acessoNegado) {
+      return acessoNegado;
+    }
+  }
+
+
   try {
     const body =
       (

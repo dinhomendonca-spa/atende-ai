@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import LogoutButton from "@/components/logout-button";
+
 import {
   FormEvent,
   KeyboardEvent,
@@ -57,7 +60,7 @@ export default function ConversasPage() {
     useState(true);
 
   const [carregandoConversa, setCarregandoConversa] =
-    useState(false);
+    useState(true);
 
   const [enviando, setEnviando] =
     useState(false);
@@ -80,122 +83,147 @@ export default function ConversasPage() {
   */
 
   useEffect(() => {
-    carregarLeads();
-  }, []);
+    const controller = new AbortController();
 
-  async function carregarLeads() {
-    try {
-      setCarregandoLeads(true);
-      setErro("");
-
-      const resposta = await fetch(
-        "/api/leads",
-        {
+    async function carregarLeads() {
+      try {
+        const resposta = await fetch("/api/leads", {
           cache: "no-store",
+          signal: controller.signal,
+        });
+
+        const resultado = await resposta.json();
+
+        if (!resposta.ok) {
+          throw new Error(
+            resultado.erro ||
+              "Não foi possível carregar os leads."
+          );
         }
-      );
 
-      const resultado =
-        await resposta.json();
+        if (controller.signal.aborted) {
+          return;
+        }
 
-      if (!resposta.ok) {
-        throw new Error(
-          resultado.erro ||
-            "Não foi possível carregar os leads."
+        const lista: Lead[] = resultado.leads ?? [];
+
+        setLeads(lista);
+
+        setLeadSelecionadoId((anterior) =>
+          lista.some((lead) => lead.id === anterior)
+            ? anterior
+            : lista[0]?.id ?? ""
         );
-      }
 
-      const lista: Lead[] =
-        resultado.leads ?? [];
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
 
-      setLeads(lista);
+        console.error(error);
 
-      if (
-        lista.length > 0 &&
-        !leadSelecionadoId
-      ) {
-        setLeadSelecionadoId(
-          lista[0].id
+        setErro(
+          error instanceof Error
+            ? error.message
+            : "Erro ao carregar leads."
         );
+      } finally {
+        if (!controller.signal.aborted) {
+          setCarregandoLeads(false);
+        }
       }
-    } catch (error) {
-      console.error(error);
-
-      setErro(
-        error instanceof Error
-          ? error.message
-          : "Erro ao carregar leads."
-      );
-    } finally {
-      setCarregandoLeads(false);
     }
-  }
 
-  /*
-  =====================================================
-  CARREGAR CONVERSA DO LEAD
-  =====================================================
-  */
+    void carregarLeads();
+
+    return () => {
+      controller.abort();
+    };
+  }, []);
 
   useEffect(() => {
     if (!leadSelecionadoId) {
-      setConversa(null);
-      setMensagens([]);
       return;
     }
 
-    carregarConversa(
-      leadSelecionadoId
-    );
+    const controller = new AbortController();
+
+    async function carregarConversa() {
+      try {
+        const resposta = await fetch(
+          `/api/conversas?lead_id=${encodeURIComponent(
+            leadSelecionadoId
+          )}`,
+          {
+            cache: "no-store",
+            signal: controller.signal,
+          }
+        );
+
+        const resultado = await resposta.json();
+
+        if (!resposta.ok) {
+          throw new Error(
+            resultado.erro ||
+              "Não foi possível carregar a conversa."
+          );
+        }
+
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        if (
+          resultado.conversa &&
+          resultado.conversa.lead_id !== leadSelecionadoId
+        ) {
+          throw new Error(
+            "A conversa recebida não pertence ao lead selecionado."
+          );
+        }
+
+        setConversa(resultado.conversa ?? null);
+        setMensagens(resultado.mensagens ?? []);
+
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        console.error(error);
+
+        setErro(
+          error instanceof Error
+            ? error.message
+            : "Erro ao carregar conversa."
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setCarregandoConversa(false);
+        }
+      }
+    }
+
+    void carregarConversa();
+
+    return () => {
+      controller.abort();
+    };
   }, [leadSelecionadoId]);
 
-  async function carregarConversa(
-    leadId: string
-  ) {
-    try {
-      setCarregandoConversa(true);
-      setErro("");
-      setConversa(null);
-      setMensagens([]);
-
-      const resposta = await fetch(
-        `/api/conversas?lead_id=${encodeURIComponent(
-          leadId
-        )}`,
-        {
-          cache: "no-store",
-        }
-      );
-
-      const resultado =
-        await resposta.json();
-
-      if (!resposta.ok) {
-        throw new Error(
-          resultado.erro ||
-            "Não foi possível carregar a conversa."
-        );
-      }
-
-      setConversa(
-        resultado.conversa
-      );
-
-      setMensagens(
-        resultado.mensagens ?? []
-      );
-    } catch (error) {
-      console.error(error);
-
-      setErro(
-        error instanceof Error
-          ? error.message
-          : "Erro ao carregar conversa."
-      );
-    } finally {
-      setCarregandoConversa(false);
+  function selecionarLead(leadId: string) {
+    if (enviando || leadId === leadSelecionadoId) {
+      return;
     }
+
+    setConversa(null);
+    setMensagens([]);
+    setTexto("");
+    setErro("");
+    setCarregandoConversa(true);
+    setLeadSelecionadoId(leadId);
   }
+
 
   /*
   =====================================================
@@ -276,7 +304,7 @@ export default function ConversasPage() {
     if (
       !mensagem ||
       enviando ||
-      !conversa
+      carregandoConversa || !conversa || conversa.lead_id !== leadSelecionadoId
     ) {
       return;
     }
@@ -454,12 +482,12 @@ export default function ConversasPage() {
                 </h1>
               </div>
 
-              <a
+              <Link
                 href="/"
                 className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 transition hover:bg-zinc-800"
               >
                 ← Painel
-              </a>
+              </Link>
             </div>
           </div>
 
@@ -502,11 +530,7 @@ export default function ConversasPage() {
                   <button
                     key={lead.id}
                     type="button"
-                    onClick={() =>
-                      setLeadSelecionadoId(
-                        lead.id
-                      )
-                    }
+                    disabled={enviando} onClick={() => selecionarLead(lead.id)}
                     className={`w-full border-b border-zinc-800 p-4 text-left transition ${
                       ativo
                         ? "bg-emerald-950/40"
@@ -604,12 +628,12 @@ export default function ConversasPage() {
                     ● IA ativa
                   </span>
 
-                  <a
+                  <Link
                     href="/configuracoes"
                     className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 transition hover:bg-zinc-800"
                   >
                     ⚙️ IA
-                  </a>
+                  </Link>
                 </div>
               </header>
 
@@ -795,6 +819,7 @@ export default function ConversasPage() {
           )}
         </section>
       </div>
+    <LogoutButton />
     </main>
   );
 }

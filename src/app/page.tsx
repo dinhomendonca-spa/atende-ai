@@ -1,6 +1,9 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import Link from "next/link";
+import LogoutButton from "@/components/logout-button";
+
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 type Lead = {
   id: string;
@@ -86,34 +89,65 @@ export default function Home() {
     setMonitorConectado,
   ] = useState(false);
 
-  async function carregarLeads() {
-    try {
-      setCarregando(true);
+  const requisicaoLeadsRef =
+    useRef<AbortController | null>(null);
 
+  const carregarLeads = useCallback(async () => {
+    requisicaoLeadsRef.current?.abort();
+
+    const controller = new AbortController();
+
+    requisicaoLeadsRef.current = controller;
+
+    setCarregando(true);
+
+    try {
       const resposta = await fetch("/api/leads", {
         cache: "no-store",
+        signal: controller.signal,
       });
 
       const resultado = await resposta.json();
 
       if (!resposta.ok) {
         throw new Error(
-          resultado.erro || "Não foi possível carregar os leads."
+          resultado.erro ||
+            "Não foi possível carregar os leads."
         );
       }
 
-      setLeads(resultado.leads ?? []);
+      if (!controller.signal.aborted) {
+        setLeads(resultado.leads ?? []);
+      }
     } catch (error) {
+      if (controller.signal.aborted) {
+        return;
+      }
+
       console.error(error);
       setErro("Não foi possível carregar os leads.");
     } finally {
-      setCarregando(false);
+      if (
+        requisicaoLeadsRef.current === controller &&
+        !controller.signal.aborted
+      ) {
+        requisicaoLeadsRef.current = null;
+        setCarregando(false);
+      }
     }
-  }
+  }, []);
 
   useEffect(() => {
-    carregarLeads();
-  }, []);
+    const timer = window.setTimeout(() => {
+      void carregarLeads();
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timer);
+      requisicaoLeadsRef.current?.abort();
+    };
+  }, [carregarLeads]);
+
 
   /*
   =====================================================
@@ -203,7 +237,7 @@ export default function Home() {
     return () => {
       fonte.close();
     };
-  }, []);
+  }, [carregarLeads]);
 
   function alterarCampo(
     campo: keyof FormularioLead,
@@ -294,12 +328,12 @@ export default function Home() {
           </div>
 
           <nav className="space-y-2">
-            <a
+            <Link
               href="/"
               className="block w-full rounded-xl bg-emerald-500 px-4 py-3 text-left font-medium text-black"
             >
               📊 Visão geral
-            </a>
+            </Link>
 
             <a
               href="#leads"
@@ -308,12 +342,12 @@ export default function Home() {
               👥 Leads
             </a>
 
-            <a
+            <Link
               href="/conversas"
               className="block w-full rounded-xl px-4 py-3 text-left text-zinc-300 transition hover:bg-zinc-800"
             >
               💬 Conversas
-            </a>
+            </Link>
 
             <a
               href="#followups"
@@ -329,12 +363,12 @@ export default function Home() {
               🤖 Inteligência artificial
             </a>
 
-            <a
+            <Link
               href="/configuracoes"
               className="block w-full rounded-xl px-4 py-3 text-left text-zinc-300 transition hover:bg-zinc-800"
             >
               ⚙️ Configurações
-            </a>
+            </Link>
           </nav>
         </aside>
 
@@ -713,6 +747,7 @@ export default function Home() {
           </div>
         </div>
       )}
+    <LogoutButton />
     </main>
   );
 }

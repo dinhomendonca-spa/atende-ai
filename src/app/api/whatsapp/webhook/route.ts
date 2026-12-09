@@ -1,4 +1,8 @@
 import {
+  validarAssinaturaWhatsApp,
+} from "@/lib/seguranca/whatsapp";
+
+import {
   after,
   NextRequest,
   NextResponse,
@@ -678,13 +682,33 @@ async function gerarRespostaIA(
     mensagem
   );
 
-  const resposta =
-    await fetch(
-      `${origem}/api/ia`,
+  const tokenInterno = process.env.INTERNAL_API_TOKEN;
+
+  if (!tokenInterno || tokenInterno.length < 32) {
+    throw new Error("Token interno nao configurado.");
+  }
+
+  const destino = new URL(`${origem}/api/ia`);
+
+  if (
+    destino.origin !== "http://127.0.0.1:3000" &&
+    destino.protocol !== "https:" &&
+    !(
+      destino.protocol === "http:" &&
+      destino.hostname === "127.0.0.1"
+    )
+  ) {
+    throw new Error("Destino interno inseguro.");
+  }
+
+  const resposta = await fetch(
+      destino.toString(),
       {
         method: "POST",
+        redirect: "error",
 
         headers: {
+          "x-atende-internal-token": tokenInterno,
           "Content-Type":
             "application/json",
         },
@@ -1787,10 +1811,107 @@ export async function POST(
   request: Request
 ) {
   try {
-    const body =
-      (
-        await request.json()
-      ) as WhatsAppWebhookBody;
+    const segredo = process.env.WHATSAPP_APP_SECRET;
+
+    if (!segredo || !segredo.trim()) {
+      return NextResponse.json(
+        { erro: "Webhook indisponivel." },
+        { status: 503 }
+      );
+    }
+
+    const assinatura = request.headers.get(
+      "x-hub-signature-256"
+    );
+
+    if (
+      !assinatura ||
+      !/^sha256=[a-fA-F0-9]{64}$/.test(assinatura)
+    ) {
+      return NextResponse.json(
+        { erro: "Assinatura invalida." },
+        { status: 401 }
+      );
+    }
+
+    const limite = 1024 * 1024;
+
+    const reader = request.body?.getReader();
+
+    if (!reader) {
+      return NextResponse.json(
+        { erro: "Corpo ausente." },
+        { status: 400 }
+      );
+    }
+
+    const partes: Uint8Array[] = [];
+    let tamanho = 0;
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+
+        if (done) {
+          break;
+        }
+
+        tamanho += value.byteLength;
+
+        if (tamanho > limite) {
+          await reader.cancel();
+
+          return NextResponse.json(
+            { erro: "Requisicao muito grande." },
+            { status: 413 }
+          );
+        }
+
+        partes.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    const corpo = Buffer.concat(partes);
+
+    if (
+      !validarAssinaturaWhatsApp(
+        corpo,
+        assinatura,
+        segredo
+      )
+    ) {
+      return NextResponse.json(
+        { erro: "Assinatura invalida." },
+        { status: 401 }
+      );
+    }
+
+    let body: WhatsAppWebhookBody;
+
+    try {
+      const dados = JSON.parse(
+        corpo.toString("utf8")
+      );
+
+      if (
+        !dados ||
+        typeof dados !== "object" ||
+        Array.isArray(dados) ||
+        dados.object !== "whatsapp_business_account" ||
+        !Array.isArray(dados.entry)
+      ) {
+        throw new Error("Evento invalido.");
+      }
+
+      body = dados as WhatsAppWebhookBody;
+    } catch {
+      return NextResponse.json(
+        { erro: "Evento invalido." },
+        { status: 400 }
+      );
+    }
 
     const mensagem =
       body?.entry?.[0]
@@ -1846,13 +1967,6 @@ export async function POST(
       error
     );
 
-    return NextResponse.json(
-      {
-        recebido: true,
-      },
-      {
-        status: 200,
-      }
-    );
+    return NextResponse.json({ erro: "Falha ao receber webhook." }, { status: 500 });
   }
 }

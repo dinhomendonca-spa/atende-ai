@@ -1,7 +1,9 @@
 import json
-import os
 import sys
 import threading
+import tempfile
+import re
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from faster_whisper import WhisperModel
@@ -46,6 +48,50 @@ modelo = WhisperModel(
 log("Modelo carregado.")
 
 bloqueio_transcricao = threading.Lock()
+
+
+MAX_AUDIO_BYTES = 20 * 1024 * 1024
+MAX_JSON_BYTES = 8 * 1024
+
+EXTENSOES_AUDIO = {
+    ".ogg", ".mp3", ".m4a",
+    ".aac", ".amr", ".wav",
+}
+
+
+def validar_audio(caminho: str) -> Path:
+    arquivo = Path(caminho)
+
+    if not arquivo.is_absolute():
+        raise ValueError("Caminho invalido.")
+
+    if arquivo.is_symlink():
+        raise ValueError("Arquivo nao permitido.")
+
+    arquivo = arquivo.resolve(strict=True)
+    diretorio = Path(tempfile.gettempdir()).resolve()
+
+    if arquivo.parent != diretorio:
+        raise ValueError("Diretorio nao permitido.")
+
+    if not re.fullmatch(
+        r"atende-ai-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+        arquivo.stem,
+    ):
+        raise ValueError("Nome de arquivo invalido.")
+
+    if arquivo.suffix.lower() not in EXTENSOES_AUDIO:
+        raise ValueError("Formato nao permitido.")
+
+    if not arquivo.is_file():
+        raise ValueError("Arquivo invalido.")
+
+    tamanho = arquivo.stat().st_size
+
+    if tamanho <= 0 or tamanho > MAX_AUDIO_BYTES:
+        raise ValueError("Tamanho de audio invalido.")
+
+    return arquivo
 
 
 class AtendeAIHandler(BaseHTTPRequestHandler):
@@ -113,12 +159,12 @@ class AtendeAIHandler(BaseHTTPRequestHandler):
                 )
             )
 
-            if tamanho <= 0:
+            if tamanho <= 0 or tamanho > MAX_JSON_BYTES:
                 self.enviar_json(
                     400,
                     {
                         "sucesso": False,
-                        "erro": "Corpo da requisicao vazio.",
+                        "erro": "Tamanho da requisicao invalido.",
                     },
                 )
                 return
@@ -153,18 +199,21 @@ class AtendeAIHandler(BaseHTTPRequestHandler):
                 )
                 return
 
-            if not os.path.isfile(caminho):
+            try:
+                caminho = str(validar_audio(caminho))
+            except (ValueError, OSError):
                 self.enviar_json(
-                    404,
+                    400,
                     {
                         "sucesso": False,
-                        "erro": "Arquivo de audio nao encontrado.",
+                        "erro": "Arquivo de audio invalido ou nao permitido.",
                     },
                 )
                 return
 
+
             log("-" * 50)
-            log(f"Transcrevendo: {caminho}")
+            log("Processando audio autorizado.")
 
             with bloqueio_transcricao:
                 segmentos, info = modelo.transcribe(
@@ -199,8 +248,8 @@ class AtendeAIHandler(BaseHTTPRequestHandler):
                 )
                 return
 
-            log("TRANSCRICAO:")
-            log(transcricao)
+            log("Transcricao concluida.")
+
             log("-" * 50)
 
             probabilidade_idioma = getattr(
@@ -225,16 +274,16 @@ class AtendeAIHandler(BaseHTTPRequestHandler):
                 },
             )
 
-        except Exception as erro:
+        except Exception:
             log(
-                f"Erro na transcricao: {erro}"
+                "Falha interna na transcricao."
             )
 
             self.enviar_json(
                 500,
                 {
                     "sucesso": False,
-                    "erro": str(erro),
+                    "erro": "Falha interna na transcricao.",
                 },
             )
 

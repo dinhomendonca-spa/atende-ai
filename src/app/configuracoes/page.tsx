@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import LogoutButton from "@/components/logout-button";
+
 import {
   FormEvent,
   useEffect,
@@ -50,79 +53,83 @@ export default function ConfiguracoesPage() {
     useState("");
 
   useEffect(() => {
-    carregarConfiguracoes();
+    const controller = new AbortController();
+
+    async function carregarConfiguracoes() {
+      try {
+        const resposta = await fetch(
+          "/api/configuracoes",
+          {
+            cache: "no-store",
+            signal: controller.signal,
+          }
+        );
+
+        const resultado = await resposta.json();
+
+        if (!resposta.ok) {
+          throw new Error(
+            resultado.erro ||
+              "Não foi possível carregar as configurações."
+          );
+        }
+
+        const dados = resultado.configuracao;
+
+        if (!dados) {
+          throw new Error(
+            "Nenhuma configuração foi encontrada."
+          );
+        }
+
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        setConfiguracao({
+          id: dados.id,
+          nome_negocio: dados.nome_negocio ?? "",
+          nome_produto: dados.nome_produto ?? "",
+          descricao_produto: dados.descricao_produto ?? "",
+          link_demonstracao: dados.link_demonstracao ?? "",
+          link_cadastro: dados.link_cadastro ?? "",
+          preco_mensal:
+            dados.preco_mensal != null
+              ? String(dados.preco_mensal)
+              : "",
+          preco_anual:
+            dados.preco_anual != null
+              ? String(dados.preco_anual)
+              : "",
+          mensagem_inicial: dados.mensagem_inicial ?? "",
+          instrucoes_ia: dados.instrucoes_ia ?? "",
+        });
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        console.error(error);
+
+        setErro(
+          error instanceof Error
+            ? error.message
+            : "Erro ao carregar as configurações."
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setCarregando(false);
+        }
+      }
+    }
+
+    void carregarConfiguracoes();
+
+    return () => {
+      controller.abort();
+    };
   }, []);
 
-  async function carregarConfiguracoes() {
-    try {
-      setCarregando(true);
-      setErro("");
-
-      const resposta = await fetch(
-        "/api/configuracoes",
-        {
-          cache: "no-store",
-        }
-      );
-
-      const resultado =
-        await resposta.json();
-
-      if (!resposta.ok) {
-        throw new Error(
-          resultado.erro ||
-            "Não foi possível carregar as configurações."
-        );
-      }
-
-      const dados =
-        resultado.configuracao;
-
-      if (!dados) {
-        throw new Error(
-          "Nenhuma configuração foi encontrada."
-        );
-      }
-
-      setConfiguracao({
-        id: dados.id,
-        nome_negocio:
-          dados.nome_negocio ?? "",
-        nome_produto:
-          dados.nome_produto ?? "",
-        descricao_produto:
-          dados.descricao_produto ?? "",
-        link_demonstracao:
-          dados.link_demonstracao ?? "",
-        link_cadastro:
-          dados.link_cadastro ?? "",
-        preco_mensal:
-          dados.preco_mensal !== null &&
-          dados.preco_mensal !== undefined
-            ? String(dados.preco_mensal)
-            : "",
-        preco_anual:
-          dados.preco_anual !== null &&
-          dados.preco_anual !== undefined
-            ? String(dados.preco_anual)
-            : "",
-        mensagem_inicial:
-          dados.mensagem_inicial ?? "",
-        instrucoes_ia:
-          dados.instrucoes_ia ?? "",
-      });
-    } catch (error) {
-      console.error(error);
-
-      setErro(
-        error instanceof Error
-          ? error.message
-          : "Erro ao carregar as configurações."
-      );
-    } finally {
-      setCarregando(false);
-    }
-  }
 
   function alterarCampo(
     campo: keyof Configuracao,
@@ -271,19 +278,19 @@ export default function ConfiguracoesPage() {
           </div>
 
           <div className="flex gap-3">
-            <a
+            <Link
               href="/"
               className="rounded-xl border border-zinc-700 px-4 py-3 text-sm font-medium text-zinc-300 transition hover:bg-zinc-800"
             >
               ← Painel
-            </a>
+            </Link>
 
-            <a
+            <Link
               href="/conversas"
               className="rounded-xl border border-emerald-800 bg-emerald-950/40 px-4 py-3 text-sm font-medium text-emerald-400 transition hover:bg-emerald-950"
             >
               💬 Testar IA
-            </a>
+            </Link>
           </div>
         </header>
 
@@ -534,6 +541,7 @@ export default function ConfiguracoesPage() {
           </div>
         </form>
       </div>
+    <LogoutButton />
     </main>
   );
 }
